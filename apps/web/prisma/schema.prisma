@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  STAFF
+}
+
+enum ProdStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PACKING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PayStatus {
+  PENDING
+  AUTHORIZED
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum ShipStatus {
+  CREATED
+  PICKED_IN_WAREHOUSE
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  RETURNED
+}
+
+model User {
+  id           String  @id @default(cuid())
+  email        String  @unique
+  name         String?
+  role         Role    @default(CUSTOMER)
+  passwordHash String?
+  orders       Order[]
+  addresses    Address[]
+  carts        Cart[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  name      String
+  parentId  String?
+  parent    Category? @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryToCategory")
+  products  Product[] @relation("ProductCategory")
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  subtitle    String?
+  description String
+  images      Json    // [{url, alt}]
+  sku         String? @unique
+  status      ProdStatus @default(DRAFT)
+  variants    Variant[]
+  categories  Category[] @relation("ProductCategory")
+  attributes  Json?
+  seo         SeoMeta?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Variant {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  name        String
+  priceBDT    Int
+  priceUSD    Int?
+  stockQty    Int
+  options     Json?
+  sku         String?  @unique
+  barcode     String?
+  cartItems   CartItem[]
+}
+
+model Cart {
+  id        String @id @default(cuid())
+  userId    String?
+  user      User?  @relation(fields: [userId], references: [id])
+  items     CartItem[]
+  currency  String @default("BDT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  cartId    String
+  cart      Cart    @relation(fields: [cartId], references: [id])
+  variantId String
+  variant   Variant @relation(fields: [variantId], references: [id])
+  quantity  Int
+}
+
+model Order {
+  id           String   @id @default(cuid())
+  orderNo      Int      @default(autoincrement())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  email        String
+  phone        String?
+  items        OrderItem[]
+  currency     String
+  subtotal     Int
+  discount     Int @default(0)
+  shippingFee  Int @default(0)
+  tax          Int @default(0)
+  total        Int
+  status       OrderStatus @default(PENDING)
+  payment      Payment?
+  shipping     Shipping?
+  billingAddrId  String?
+  billingAddr  Address?   @relation("billing", fields: [billingAddrId], references: [id])
+  shippingAddrId String?
+  shippingAddr Address?   @relation("shipping", fields: [shippingAddrId], references: [id])
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id])
+  productId  String
+  variantId  String
+  title      String
+  variant    String
+  unitPrice  Int
+  quantity   Int
+  imageUrl   String?
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  orderId      String   @unique
+  order        Order    @relation(fields: [orderId], references: [id])
+  provider     String
+  providerRef  String?
+  status       PayStatus @default(PENDING)
+  amount       Int
+  payload      Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Shipping {
+  id          String  @id @default(cuid())
+  orderId     String  @unique
+  order       Order   @relation(fields: [orderId], references: [id])
+  carrier     String
+  carrierRef  String?
+  status      ShipStatus @default(CREATED)
+  trackingUrl String?
+  labelUrl    String?
+  payload     Json?
+}
+
+model Address {
+  id        String  @id @default(cuid())
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id])
+  fullName  String
+  phone     String
+  line1     String
+  line2     String?
+  city      String
+  region    String?
+  postal    String?
+  country   String @default("BD")
+  type      String @default("shipping")
+  billingOrders  Order[] @relation("billing")
+  shippingOrders Order[] @relation("shipping")
+}
+
+model SeoMeta {
+  id          String  @id @default(cuid())
+  productId   String? @unique
+  product     Product? @relation(fields: [productId], references: [id])
+  pageId      String? @unique
+  page        Page?   @relation(fields: [pageId], references: [id])
+  title       String?
+  description String?
+  ogImage     String?
+  noindex     Boolean @default(false)
+}
+
+model Redirect {
+  id        String  @id @default(cuid())
+  fromPath  String  @unique
+  toPath    String
+  code      Int     @default(301)
+}
+
+model Page {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  title         String
+  content       String?
+  metaTitle     String?
+  metaDescription String?
+  published     Boolean  @default(false)
+  seo           SeoMeta?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

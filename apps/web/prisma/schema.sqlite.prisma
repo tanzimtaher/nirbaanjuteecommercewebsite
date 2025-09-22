@@ -1,0 +1,180 @@
+// prisma/schema.prisma - SQLite version for testing
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           String  @id @default(cuid())
+  email        String  @unique
+  name         String?
+  role         String  @default("CUSTOMER") // CUSTOMER, ADMIN, STAFF
+  passwordHash String?
+  orders       Order[]
+  addresses    Address[]
+  carts        Cart[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  name      String
+  parentId  String?
+  parent    Category? @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryToCategory")
+  products  Product[] @relation("ProductCategory")
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  subtitle    String?
+  description String
+  images      String  // JSON string: [{url, alt}]
+  sku         String? @unique
+  status      String  @default("DRAFT") // DRAFT, ACTIVE, ARCHIVED
+  variants    Variant[]
+  categories  Category[] @relation("ProductCategory")
+  attributes  String? // JSON string: {color:"Natural", material:"Jute", ...}
+  seo         SeoMeta?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Variant {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  name        String   // e.g., Size: Small/Medium; Handle length, lining, etc.
+  priceBDT    Int      // store minor units (paisa)
+  priceUSD    Int?
+  stockQty    Int
+  options     String?  // JSON string: {size:"M", color:"Natural"}
+  sku         String?  @unique
+  barcode     String?
+  cartItems   CartItem[]
+}
+
+model Cart {
+  id        String @id @default(cuid())
+  userId    String?
+  user      User?  @relation(fields: [userId], references: [id])
+  items     CartItem[]
+  currency  String @default("BDT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  cartId    String
+  cart      Cart    @relation(fields: [cartId], references: [id])
+  variantId String
+  variant   Variant @relation(fields: [variantId], references: [id])
+  quantity  Int
+}
+
+model Order {
+  id           String   @id @default(cuid())
+  orderNo      Int      @unique
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  email        String
+  phone        String?
+  items        OrderItem[]
+  currency     String    // BDT/USD
+  subtotal     Int
+  discount     Int @default(0)
+  shippingFee  Int @default(0)
+  tax          Int @default(0)
+  total        Int
+  status       String @default("PENDING") // PENDING, CONFIRMED, PACKING, SHIPPED, DELIVERED, CANCELLED, REFUNDED
+  payment      Payment?
+  shipping     Shipping?
+  billingAddrId  String?
+  billingAddr  Address?   @relation("billing", fields: [billingAddrId], references: [id])
+  shippingAddrId String?
+  shippingAddr Address?   @relation("shipping", fields: [shippingAddrId], references: [id])
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id])
+  productId  String
+  variantId  String
+  title      String
+  variant    String
+  unitPrice  Int
+  quantity   Int
+  imageUrl   String?
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  orderId      String   @unique
+  order        Order    @relation(fields: [orderId], references: [id])
+  provider     String   // sslcommerz | bkash | nagad | stripe | cod
+  providerRef  String?  // transaction id
+  status       String @default("PENDING") // PENDING, AUTHORIZED, SUCCESS, FAILED, REFUNDED
+  amount       Int
+  payload      String? // JSON string
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Shipping {
+  id          String  @id @default(cuid())
+  orderId     String  @unique
+  order       Order   @relation(fields: [orderId], references: [id])
+  carrier     String  // paperfly | steadfast | pathao | dhl
+  carrierRef  String?
+  status      String @default("CREATED") // CREATED, PICKED_IN_WAREHOUSE, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, RETURNED
+  trackingUrl String?
+  labelUrl    String?
+  payload     String? // JSON string
+}
+
+model Address {
+  id        String  @id @default(cuid())
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id])
+  fullName  String
+  phone     String
+  line1     String
+  line2     String?
+  city      String
+  region    String?
+  postal    String?
+  country   String @default("BD")
+  type      String @default("shipping") // or billing
+  billingOrders  Order[] @relation("billing")
+  shippingOrders Order[] @relation("shipping")
+}
+
+model SeoMeta {
+  id          String  @id @default(cuid())
+  productId   String? @unique
+  product     Product? @relation(fields: [productId], references: [id])
+  title       String?
+  description String?
+  ogImage     String?
+  noindex     Boolean @default(false)
+}
+
+model Redirect {
+  id        String  @id @default(cuid())
+  fromPath  String  @unique
+  toPath    String
+  code      Int     @default(301)
+}
